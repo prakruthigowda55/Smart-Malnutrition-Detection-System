@@ -179,12 +179,4 @@ If the child model is absent, the WHO child assessment still works and the UI ex
 - For under-five screening, this prototype presents WAZ/HAZ/WHZ. A full clinical assessment may also require MUAC, oedema examination, feeding history, illness assessment and referral protocols.
 - Do not use the model for real patient decisions without validation, clinical governance, privacy controls and review by pediatric nutrition professionals.
 
-## 7. Common errors
 
-**`Rscript was not found`**: install R, add its `bin` folder to PATH and reopen the terminal.
-
-**`there is no package called 'anthro'` or `anthroplus`**: run `Rscript setup_who.R` again while connected to the internet.
-
-**WHO z-score is missing/NA**: check age, sex, weight, height and measurement type. WHO 5–19 weight-for-age is only defined through 10 years; BMI-for-age and height-for-age cover the wider age range.
-
-**No child ML model found**: expected until you supply a valid labeled pediatric CSV and train `train_child_model.py`.
