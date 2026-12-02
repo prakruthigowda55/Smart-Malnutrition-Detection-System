@@ -12,7 +12,7 @@ import streamlit as st
 
 import store
 from ml_predict import predict as predict_ml
-from nutrition import assess
+from nutrition import assess, calculate_bmi
 
 st.set_page_config(page_title="Smart Malnutrition App", page_icon="◼", layout="wide",
                    initial_sidebar_state="expanded")
@@ -468,86 +468,240 @@ def page_dashboard():
 
 
 def page_assess():
-    header("New Assessment","😊")
+    header(
+        "New Assessment",
+        "WHO-based child growth screening and adult BMI assessment.",
+    )
 
-    def example(g, y, m, w, h):
-        st.session_state.update(a_gender=g, a_years=y, a_months=m, a_weight=w, a_height=h)
+    def example(gender, years, months, weight, height):
+        st.session_state.update(
+            a_gender=gender,
+            a_years=years,
+            a_months=months,
+            a_weight=weight,
+            a_height=height,
+        )
 
     st.caption("Quick examples (illustrative only; not clinical reference cases):")
     e1, e2, e3, e4 = st.columns(4)
-    e1.button("Child · 2 years", on_click=example, args=("Male", 2, 0, 12.0, 85.0))
-    e2.button("Child · 8 years", on_click=example, args=("Female", 8, 0, 25.0, 125.0))
-    e3.button("Adult · normal", on_click=example, args=("Male", 28, 0, 68.0, 170.0))
-    e4.button("Adult · overweight", on_click=example, args=("Male", 28, 0, 98.0, 170.0))
+
+    e1.button(
+        "Child · 2 years",
+        on_click=example,
+        args=("Male", 2, 0, 12.0, 85.0),
+    )
+    e2.button(
+        "Child · 8 years",
+        on_click=example,
+        args=("Female", 8, 0, 25.0, 125.0),
+    )
+    e3.button(
+        "Adult · normal",
+        on_click=example,
+        args=("Male", 28, 0, 68.0, 170.0),
+    )
+    e4.button(
+        "Adult · overweight",
+        on_click=example,
+        args=("Male", 28, 0, 98.0, 170.0),
+    )
 
     with st.form("person"):
-        name = st.text_input("Child / Patient name or ID (optional)", placeholder="e.g. Patient 001")
+        name = st.text_input(
+            "Child / Patient name or ID (optional)",
+            placeholder="e.g. Patient 001",
+        )
+
         c1, c2 = st.columns(2)
-        gender = c1.selectbox("Sex", ["Male", "Female"], key="a_gender")
-        asian = c2.checkbox("Use Asian/Indian BMI cutoffs (adults only)", value=False)
+        gender = c1.selectbox(
+            "Sex",
+            ["Male", "Female"],
+            key="a_gender",
+        )
+        asian = c2.checkbox(
+            "Use Asian/Indian BMI cutoffs (adults only)",
+            value=False,
+        )
+
         c3, c4 = st.columns(2)
-        years = c3.number_input("Age: completed years", 0, 100, 2, key="a_years")
-        months = c4.number_input("Additional completed months", 0, 11, 0, key="a_months")
+        years = c3.number_input(
+            "Age: completed years",
+            min_value=0,
+            max_value=100,
+            value=2,
+            step=1,
+            key="a_years",
+        )
+        months = c4.number_input(
+            "Additional completed months",
+            min_value=0,
+            max_value=11,
+            value=0,
+            step=1,
+            key="a_months",
+        )
+
         c5, c6 = st.columns(2)
-        weight = c5.number_input("Weight (kg)", 0.5, 300.0, 12.0, step=0.1, key="a_weight")
-        height = c6.number_input("Length / height (cm)", 40.0, 230.0, 85.0, step=0.1, key="a_height")
-        measure_choice = st.selectbox("Measurement type (children under 5)",
-                                      ["Automatic by age", "Recumbent length", "Standing height"])
-        oedema = st.checkbox("Bilateral pitting oedema observed/reported (seek urgent clinical assessment)", value=False)
+        weight = c5.number_input(
+            "Weight (kg)",
+            min_value=0.5,
+            max_value=300.0,
+            value=12.0,
+            step=0.1,
+            key="a_weight",
+        )
+        height = c6.number_input(
+            "Length / height (cm)",
+            min_value=40.0,
+            max_value=230.0,
+            value=85.0,
+            step=0.1,
+            key="a_height",
+        )
+
+        measure_choice = st.selectbox(
+            "Measurement type (children under 5)",
+            [
+                "Automatic by age",
+                "Recumbent length",
+                "Standing height",
+            ],
+        )
+
+        oedema = st.checkbox(
+            "Bilateral pitting oedema observed/reported "
+            "(requires prompt clinical assessment)",
+            value=False,
+        )
+
         go_btn = st.form_submit_button("Check nutrition status")
 
-    st.caption("For children under 24 months, measure recumbent length. From 24 months to under 5 years, measure standing height. The WHO calculation requires the correct measurement type.")
+    st.caption(
+        "For children under 24 months, measure recumbent length. "
+        "From 24 months to under 5 years, measure standing height. "
+        "For ages 5–19 years, use standing height."
+    )
 
     if go_btn:
         age_months = int(years * 12 + months)
         sex = "boys" if gender == "Male" else "girls"
-        measure = None
+
+        # Resolve the measurement option to a WHO measurement code.
         if measure_choice == "Recumbent length":
             measure = "L"
         elif measure_choice == "Standing height":
             measure = "H"
+        else:
+            measure = "L" if age_months < 24 else "H"
+
+        # AnthroPlus and adult BMI use standing height.
+        if age_months >= 60:
+            measure = "H"
+
         try:
-            r = assess(sex, age_months, weight, height, asian_cutoffs=asian,
-                       measure=measure, oedema=oedema)
-        except (FileNotFoundError, RuntimeError, ValueError) as e:
-            st.error(str(e))
+            r = assess(
+                sex=sex,
+                age_months=age_months,
+                weight_kg=weight,
+                height_cm=height,
+                asian_cutoffs=asian,
+                measure=measure,
+                oedema=oedema,
+            )
+
+            # Store BMI for history/dashboard use.
+            r["bmi"] = round(calculate_bmi(weight, height), 2)
+
+        except (FileNotFoundError, RuntimeError, ValueError) as exc:
+            st.error(str(exc))
             return
-        ml = predict_ml(sex, age_months, weight, height, who_metrics=r["metrics"])
-        st.session_state.last = {"r": r, "ml": ml, "asian": asian,
-                                 "age_months": age_months,
-                                 "used": f"{gender}, {years}y {months}m, {weight:g} kg, {height:g} cm"}
-        store.add_records([store.make_record(st.session_state.user, name, gender, age_months, weight, height, r)])
+
+        # Save the completed assessment. ML is not shown in this compact view.
+        st.session_state.last = {
+            "r": r,
+            "ml": None,
+            "asian": asian,
+            "age_months": age_months,
+            "used": (
+                f"{gender}, {years}y {months}m, "
+                f"{weight:g} kg, {height:g} cm, "
+                f"{'recumbent length' if measure == 'L' else 'standing height'}"
+            ),
+        }
+
+        try:
+            store.add_records(
+                [
+                    store.make_record(
+                        st.session_state.user,
+                        name,
+                        gender,
+                        age_months,
+                        weight,
+                        height,
+                        r,
+                    )
+                ]
+            )
+        except Exception as exc:
+            st.warning(
+                "The assessment was calculated, but it could not be saved "
+                f"to history: {exc}"
+            )
 
     last = st.session_state.last
     if not last:
         return
-    r, ml = last["r"], last["ml"]
-    label = r["category"] if r["severity"] == "Normal" else f"{r['category']} · {r['severity']}"
-    st.markdown(f'<div class="result {"alert" if r["category"] != "Normal" else ""}"><div class="tag">WHO screening result</div>'
-                f'<div class="big">{label}</div><div class="adv">{r["advice"]}</div>'
-                f'<div class="adv" style="margin-top:.8rem;font-size:.8rem;opacity:.75">Values used: {last.get("used", "")}</div></div>',
-                unsafe_allow_html=True)
-    for f in r["flags"]:
-        st.markdown(f'<div class="flag">{f}</div>', unsafe_allow_html=True)
 
-    section("Growth measurements and WHO z-scores")
-    cols = st.columns(len(r["metrics"]))
-    for col, (k, v) in zip(cols, r["metrics"].items()):
-        col.metric(k, f"{v:.2f}")
-    st.caption(f"Reference method: {r['method']}")
+    r = last["r"]
+    age_months = last["age_months"]
+    category = str(r.get("category", "Assessment complete"))
+    severity = r.get("severity", "")
 
-    if ml is not None:
-        label_ml, probs = ml
-        section("Supplementary ML model prediction")
-        st.markdown(f"**{label_ml}**")
-        st.caption("This prediction is supplementary and does not override the WHO assessment.")
-        if probs:
-            st.bar_chart(pd.Series(probs, name="probability"), color="#111111", height=240)
-    elif last["age_months"] <= 228:
-        st.info("No trained child ML model was found. WHO-based assessment is active. Train a separate child model using train_child_model.py when you have a suitable, labelled pediatric dataset.")
+    if severity and category != "Normal":
+        result_label = f"{category} · {severity}"
     else:
-        st.info("Adult ML model not found. The original adult BMI rule-based assessment is still active.")
+        result_label = category
 
+    alert_class = "alert" if category != "Normal" else ""
+
+    st.markdown(
+        f'<div class="result {alert_class}">'
+        '<div class="tag">Screening result</div>'
+        f'<div class="big">{escape(result_label)}</div>'
+        f'<div class="adv">{escape(str(r.get("advice", "")))}</div>'
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+    # Display only the metric appropriate for the person's age group.
+    metrics = r.get("metrics", {})
+
+    if age_months < 60:
+        metric_label = "Weight-for-length/height z-score (WHZ)"
+        metric_value = metrics.get(metric_label)
+    elif age_months <= 228:
+        metric_label = "BMI-for-age z-score (BAZ)"
+        metric_value = metrics.get(metric_label)
+    else:
+        metric_label = "BMI"
+        metric_value = r.get("bmi")
+
+    if metric_value is None:
+        metric_display = "Not available"
+    elif isinstance(metric_value, (int, float)):
+        metric_display = f"{metric_value:.2f}"
+    else:
+        metric_display = str(metric_value)
+
+    st.metric(metric_label, metric_display)
+
+    # Show clinical flags only when any are present.
+    for flag in r.get("flags", []):
+        st.markdown(
+            f'<div class="flag">{escape(str(flag))}</div>',
+            unsafe_allow_html=True,
+        )
 
 def page_history():
     header("History", "Every assessment saved to your account.")
