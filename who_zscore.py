@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -8,6 +9,23 @@ from typing import Any
 
 
 R_SCRIPT = Path(__file__).with_name("who_calc.R")
+
+# Find Rscript through PATH first, then check your known installation folders.
+def find_rscript() -> str | None:
+    rscript_from_path = shutil.which("Rscript")
+    if rscript_from_path:
+        return rscript_from_path
+
+    possible_paths = [
+        Path(r"C:\Users\prakr\R-4.6.2\bin\Rscript.exe"),
+        Path(r"C:\Users\prakr\R-4.6.2\bin\x64\Rscript.exe"),
+    ]
+
+    for path in possible_paths:
+        if path.is_file():
+            return str(path)
+
+    return None
 
 
 def _to_number(value: Any) -> float | None:
@@ -44,12 +62,15 @@ def compute_zscores(
     measure: "L" for recumbent length, "H" for standing height
     oedema: whether bilateral pitting oedema is present
     """
-    rscript = shutil.which("Rscript")
+    rscript = find_rscript()
 
     if not rscript:
         raise RuntimeError(
-            "Rscript was not found. Install R, then add its bin folder to PATH. "
-            "Restart VS Code/Terminal after changing PATH."
+            "Rscript was not found. Checked PATH and these locations:\n"
+            r"C:\Users\prakr\R-4.6.2\bin\Rscript.exe" "\n"
+            r"C:\Users\prakr\R-4.6.2\bin\x64\Rscript.exe" "\n"
+            "Confirm Rscript.exe exists there or add the correct R bin folder "
+            "to your Windows PATH."
         )
 
     if not R_SCRIPT.exists():
@@ -112,18 +133,25 @@ def compute_zscores(
         oedema_code,
     ]
 
+    # Ensure R's own bin folder is available to the R process as well.
+    r_bin = str(Path(rscript).parent)
+    env = os.environ.copy()
+    env["PATH"] = r_bin + os.pathsep + env.get("PATH", "")
+
     completed = subprocess.run(
         command,
         capture_output=True,
         text=True,
         timeout=60,
         check=False,
+        env=env,
     )
 
     if completed.returncode != 0:
         details = completed.stderr.strip() or completed.stdout.strip()
         raise RuntimeError(
             "WHO R calculation failed.\n"
+            f"Rscript used: {rscript}\n"
             f"Details: {details}\n"
             "Check that setup_who.R completed successfully."
         )
@@ -140,6 +168,7 @@ def compute_zscores(
     if "method" not in parsed:
         raise RuntimeError(
             "Could not read WHO results from R.\n"
+            f"Rscript used: {rscript}\n"
             f"R output: {completed.stdout}"
         )
 
