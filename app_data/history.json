@@ -89,5 +89,44 @@
     "category": "Normal",
     "severity": "No thinness or overweight range identified by BAZ",
     "sample": false
+  },
+  {
+    "user": "admin",
+    "ts": "2026-12-02T13:54",
+    "name": "-",
+    "gender": "Male",
+    "age_months": 24,
+    "weight": 12.0,
+    "height": 85.0,
+    "bmi": 16.6,
+    "category": "Normal",
+    "severity": "No wasting range identified by WHZ",
+    "sample": false
+  },
+  {
+    "user": "admin",
+    "ts": "2026-12-02T13:55",
+    "name": "-",
+    "gender": "Male",
+    "age_months": 24,
+    "weight": 12.0,
+    "height": 66.0,
+    "bmi": 27.6,
+    "category": "Possible overnutrition",
+    "severity": "High weight-for-length/height range (WHZ > +2)",
+    "sample": false
+  },
+  {
+    "user": "admin",
+    "ts": "2026-12-03T09:14",
+    "name": "-",
+    "gender": "Male",
+    "age_months": 24,
+    "weight": 12.0,
+    "height": 85.0,
+    "bmi": 16.6,
+    "category": "Normal",
+    "severity": "No wasting range identified by WHZ",
+    "sample": false
   }
 ]
